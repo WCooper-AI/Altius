@@ -809,6 +809,7 @@ export const RISK_HELP = {
   priority: "How phone alerts arrive in ntfy. High and urgent can sound even when the phone is on Do Not Disturb (depending on your phone's settings).",
   compound: "On: trade sizes grow and shrink with the balance, like a real account. Off: every trade is sized from the starting balance, which makes results from different periods easier to compare.",
   alerts: "Whether a phone alert is sent when this strategy's rules are met. Forward tests still record trades either way.",
+  alert_events: "Untick the kinds of message you don't want for this strategy. Everything still shows in its activity list; only the message to your phone is skipped.",
   use_data_spread: "Dukascopy and OANDA prices include each candle's real spread, which is more accurate than one fixed number. Leave this on unless you want to test a specific spread.",
 };
 
@@ -889,5 +890,23 @@ function riskSection(data, changed) {
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: a.enabled !== false,
         onchange: (e) => { a.enabled = e.target.checked; changed(); } }), "Send alerts for this strategy", infoTip(RISK_HELP.alerts)),
       h("label", { class: "check" }, h("input", { type: "checkbox", checked: c.use_data_spread !== false,
-        onchange: (e) => { c.use_data_spread = e.target.checked; changed(); } }), "Use the real spread when the price data has it", infoTip(RISK_HELP.use_data_spread))));
+        onchange: (e) => { c.use_data_spread = e.target.checked; changed(); } }), "Use the real spread when the price data has it", infoTip(RISK_HELP.use_data_spread))),
+    alertKinds(a, changed));
+}
+
+/** Which kinds of forward-test message this strategy sends. Nothing picked (the default) means all of them. */
+function alertKinds(a, changed) {
+  const kinds = (app.meta.alert_events || []).map((x) => x.kind);
+  if (!kinds.length) return null;
+  const picked = () => new Set(a.events && a.events.length ? a.events : kinds);
+  const boxes = (app.meta.alert_events || []).map((x) => h("label", { class: "check" },
+    h("input", { type: "checkbox", checked: picked().has(x.kind), onchange: (e) => {
+      const now = picked();
+      if (e.target.checked) now.add(x.kind); else now.delete(x.kind);
+      if (!now.size) { e.target.checked = true; toast("Pick at least one, or untick \"Send alerts for this strategy\" instead", true); return; }
+      if (now.size === kinds.length) delete a.events; else a.events = kinds.filter((k) => now.has(k));
+      changed();
+    } }), x.label));
+  return h("div", { class: "check-row" }, h("p", { class: "small muted" }, "Alerts to send for this strategy", infoTip(RISK_HELP.alert_events)),
+    h("div", { class: "inline" }, boxes));
 }

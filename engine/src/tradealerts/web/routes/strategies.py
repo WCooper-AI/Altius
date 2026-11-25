@@ -14,7 +14,7 @@ from fastapi.responses import Response
 from ... import indicators, instruments, rules, safeyaml, stages
 from ...recipes import (MARKETS, RECIPES, RecipeError, build_strategy, example_settings, preview_strategy,
                         still_matches_recipe)
-from ...strategy import (ID_RE, StrategyError, dump_strategy, load_strategy, read_raw, strategy_files,
+from ...strategy import (ALERT_EVENTS, ID_RE, StrategyError, dump_strategy, load_strategy, read_raw, strategy_files,
                          upgrade_legacy_market)
 from ...workspace import Workspace
 from ..common import (
@@ -63,6 +63,7 @@ def meta(ws: Workspace = Depends(workspace)):
         "timezones": TIMEZONES,
         "currencies": ["GBP", "USD", "EUR"],
         "priorities": ["min", "low", "default", "high", "urgent"],
+        "alert_events": [{"kind": k, "label": v} for k, v in ALERT_EVENTS.items()],
         "limits": ws.limits.public(),
     }
 

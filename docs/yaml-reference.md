@@ -52,6 +52,8 @@ costs:
 alerts:
   enabled: true
   priority: high           # min, low, default, high, urgent
+  events: [signal, closed] # optional; leave out for every kind: signal, opened, closed,
+                           # skipped, drawdown, near_level, data_problem
 ```
 
 A strategy made with the guided setup also carries a `recipe` block (the idea, the market
@@ -160,6 +162,7 @@ high.
 |---|---|
 | `enabled` | Whether this strategy's signals are sent |
 | `priority` | `min`, `low`, `default`, `high` or `urgent` (ntfy priority; other channels ignore it) |
+| `events` | Which kinds of message to send: `signal`, `opened`, `closed`, `skipped`, `drawdown`, `near_level`, `data_problem`. Leave it out for all of them. Kinds left out are still recorded in the activity list |
 
 ## config.yaml
 
