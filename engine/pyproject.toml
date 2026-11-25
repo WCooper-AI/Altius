@@ -23,6 +23,7 @@ yahoo = ["yfinance>=0.2.40"]
 stocks = ["exchange_calendars>=4.5"]
 parquet = ["pyarrow>=14"]
 keychain = ["keyring>=24"]   # secrets in the computer's password store (desktop app)
+browser = ["playwright>=1.45"]  # tests/browser smoke test (then: python -m playwright install chromium)
 dev = ["pytest>=7", "pytest-cov>=5", "httpx2>=2.16", "ruff>=0.6", "hypothesis>=6.100"]
 
 [project.scripts]
