@@ -23,7 +23,8 @@ def test_every_workflow_sets_read_only_default_permissions():
 
 def test_tests_workflow_has_the_a7_jobs():
     jobs = _workflows()["tests.yml"]["jobs"]
-    assert {"lint", "lint-js", "test", "test-os", "docker"} <= set(jobs)
+    assert {"lint", "lint-js", "test", "test-os", "docker", "browser"} <= set(jobs)
+    assert jobs["browser"]["steps"][-1]["env"]["ALTIUS_BROWSER"] == "1"
     assert set(jobs["test-os"]["strategy"]["matrix"]["os"]) == {"windows-latest", "macos-latest"}
 
 
