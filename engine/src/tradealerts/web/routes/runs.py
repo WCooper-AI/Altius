@@ -4,7 +4,11 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, Request
 
-from ... import compute, versions
+import json
+
+import pandas as pd
+
+from ... import analysis, compute, timeframes, versions
 from ...jobs import Busy
 from ...strategy import read_raw, strategy_files
 from ...workspace import Workspace
@@ -99,6 +103,7 @@ def run_backtest_range(run_id: int, request: Request, body: dict = Body(default=
             err(404, "No forward test with that id")
         eq = store.equity(run_id)
         live_trades = store.trades(run_id=run_id)
+        stats = store.event_stats(run_id, ["signal", "data_problem"])
     if run.get("strategy_yaml"):
         # the rules this forward test ran on, even if the strategy was edited or deleted since
         data = versions.parse(run["strategy_yaml"])
@@ -112,9 +117,26 @@ def run_backtest_range(run_id: int, request: Request, body: dict = Body(default=
     current = eq[-1][1] if eq else run["start_balance"]
     series = run_series(run, eq, current, 160)
     try:
-        return ctx.jobs.run(ws.owner, compute.backtest_range, data, float(run["start_balance"]), df, fine,
-                            test_start, series, notes, live_trades)
+        out = ctx.jobs.run(ws.owner, compute.backtest_range, data, float(run["start_balance"]), df, fine,
+                           test_start, series, notes, live_trades, _since_signal_days(run, stats["signal"]["last"]))
     except Busy as exc:
         err(429, str(exc))
     except ValueError as exc:
         err(422, str(exc))
+    out["feed"] = {"data_problems": stats["data_problem"]["count"], "last_problem": stats["data_problem"]["last"],
+                   "signals": stats["signal"]["count"]}
+    # the latest comparison, for the dot on the dashboard card (it's only as fresh as this check)
+    seen = {"position": analysis.range_position(float(current), out.get("points") or []),
+            "at": pd.Timestamp.now(tz="UTC").isoformat(timespec="seconds"), "complete": bool(out.get("complete"))}
+    with ws.store() as store:
+        store.set_value(f"compare:{run_id}", json.dumps(seen))
+    out["seen"] = seen
+    return out
+
+
+def _since_signal_days(run: dict, last_signal: str | None) -> float:
+    """Days from the last signal's candle closing (or from the start, with none yet) to now,
+    or to when the test stopped."""
+    end = utc(run["stopped_at"]) if run.get("stopped_at") else pd.Timestamp.now(tz="UTC")
+    since = (utc(last_signal) + timeframes.to_timedelta(run["timeframe"])) if last_signal else utc(run["started_at"])
+    return max(0.0, (end - since) / pd.Timedelta(days=1))

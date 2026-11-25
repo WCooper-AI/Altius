@@ -55,7 +55,8 @@ function runCard(run, onChange, { chartHeight = 96 } = {}) {
     h("ul", { class: "run-status small" },
       h("li", {}, doingText(run, run.direction)),
       run.health && run.health.state !== "attention" ? h("li", { class: run.health.state === "waiting" ? "muted" : "" }, marketText(run.health)) : null,
-      checksText(run.health) ? h("li", { class: "muted" }, checksText(run.health)) : null),
+      checksText(run.health) ? h("li", { class: "muted" }, checksText(run.health)) : null,
+      rangeDot(run)),
     run.health && run.health.state === "attention" ? stateLine(run.health) : null,
     h("div", { class: "run-foot" },
       h("span", { class: "small muted" }, `Started ${when(run.started_at)} (${ago(run.started_at)})`),
@@ -421,7 +422,42 @@ function describeComparison(r, res) {
     h("p", { class: "small muted" }, "It's the strategy's own history for comparison, not a forecast."),
   ]);
   if (res.windows) out.appendChild(windowTable(r, res.windows));
+  const feed = signalAndFeed(r, res);
+  if (feed) out.appendChild(feed);
   return out;
+}
+
+/* How long since the last signal, against the backtest's gaps between signals, and the data feed's record. */
+function signalAndFeed(r, res) {
+  const g = res.since_signal, f = res.feed;
+  if (!g && !f) return null;
+  const box = h("div", { class: "stack tight" }, h("h3", {}, "Signals and price data"));
+  if (g) {
+    const days = (v) => num(v, 1);
+    append(box, [h("div", { class: "table-wrap" }, h("table", { class: "compare-table" },
+      h("thead", {}, h("tr", {}, h("th", {}, ""), h("th", { class: "num" }, "This test"),
+        h("th", { class: "num" }, "Backtest, 10th–90th pct"), h("th", {}, "Where it sits"))),
+      h("tbody", {}, h("tr", {}, h("td", {}, f && f.signals ? "Days since the last signal" : "Days since the start (no signal yet)"),
+        h("td", { class: "num" }, g.live === null ? "–" : days(g.live)),
+        h("td", { class: "num" }, `${days(g.low)} to ${days(g.high)}`), h("td", {}, POSITION_TEXT[g.position] || "–"))))),
+    h("p", { class: "small muted" }, `The backtest's range is the number of days from one signal to the next, over its ${g.gaps} gaps. ` +
+      "A gap still going on can only grow, so this test's figure is a running count.")]);
+  }
+  if (f) {
+    box.appendChild(h("p", { class: "small" }, f.data_problems
+      ? `Data feed: ${f.data_problems} price data problem${f.data_problems === 1 ? "" : "s"} logged during this test, the last on ${when(f.last_problem)}. Missed candles can mean missed signals.`
+      : "Data feed: no price data problems logged during this test."));
+  }
+  return box;
+}
+
+const SEEN_TEXT = { below: "Below the backtest's usual range", within: "Within the backtest's usual range", above: "Above the backtest's usual range" };
+/** The dot on a dashboard card: where the balance sat the last time it was compared with the backtest. */
+function rangeDot(run) {
+  const c = run.comparison;
+  if (!c || !c.position) return null;
+  return h("li", { class: "muted", title: "From the last \"Compare with backtest\" on this forward test's page. Run it again there to update." },
+    h("span", { class: "range-dot is-" + c.position, "aria-hidden": "true" }), `${SEEN_TEXT[c.position]} (compared ${when(c.at)})`);
 }
 
 const WINDOW_ROWS = [

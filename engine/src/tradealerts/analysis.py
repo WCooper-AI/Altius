@@ -1007,6 +1007,26 @@ def _position(live: float | None, low: float, high: float) -> str | None:
     return "below" if live < low else "above" if live > high else "within"
 
 
+def signal_gaps(times, live_days: float | None, min_gaps: int = 5) -> dict | None:
+    """Days between one backtest signal and the next (10th, 50th, 90th percentile), and where the
+    days since the forward test's last signal sit against that. Blank with too few signals."""
+    t = sorted(pd.to_datetime(list(times), utc=True))
+    if len(t) < min_gaps + 1:
+        return None
+    gaps = np.diff(np.array([x.value for x in t], dtype="int64")) / 86_400e9
+    low, med, high = (float(x) for x in np.percentile(gaps, (10, 50, 90)))
+    return {"low": low, "median": med, "high": high, "gaps": len(gaps),
+            "live": None if live_days is None else float(live_days), "position": _position(live_days, low, high)}
+
+
+def range_position(balance: float, points: list) -> str | None:
+    """Where a forward test's balance sits against the last point of its backtest band
+    ([time, p10, p25, p50, p75, p90]): below, within or above the 10th–90th percentile."""
+    if not points:
+        return None
+    return _position(balance, points[-1][1], points[-1][5])
+
+
 def trade_window_ranges(backtest: pd.DataFrame, live: list[dict] | pd.DataFrame, start_equity: float,
                         samples: int = 400, rng: np.random.Generator | None = None, max_window: int = 30) -> dict:
     """Where the live paper trades sit against the backtest, trade for trade.

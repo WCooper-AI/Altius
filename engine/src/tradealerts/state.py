@@ -325,6 +325,7 @@ class StateStore:
         for table in ("run_equity", "paper_trades", "events"):
             self.db.execute(f"DELETE FROM {table} WHERE run_id = ?", (run_id,))
         self.db.execute("DELETE FROM runs WHERE id = ? AND stopped_at IS NOT NULL", (run_id,))
+        self.db.execute("DELETE FROM settings_kv WHERE key = ?", (f"compare:{run_id}",))
         self.db.commit()
 
     def add_equity(self, run_id: int, bar_time: str, equity: float) -> None:
@@ -553,6 +554,16 @@ class StateStore:
         else:
             rows = self.db.execute("SELECT * FROM events ORDER BY id DESC LIMIT ?", (limit,))
         return [dict(r) for r in rows]
+
+    def event_stats(self, run_id: int, kinds: list[str]) -> dict[str, dict]:
+        """How many events of each kind a forward test logged, and the candle time of the latest."""
+        out = {k: {"count": 0, "last": None} for k in kinds}
+        q = ",".join("?" * len(kinds))
+        rows = self.db.execute(f"SELECT kind, COUNT(*) AS n, MAX(bar_time) AS last FROM events "
+                               f"WHERE run_id = ? AND kind IN ({q}) GROUP BY kind", (run_id, *kinds))
+        for r in rows:
+            out[r["kind"]] = {"count": int(r["n"]), "last": r["last"]}
+        return out
 
     # ------------------------------------------------------------------ notification delivery tracking
 

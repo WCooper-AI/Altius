@@ -1421,6 +1421,12 @@ input[type="number"]::-webkit-outer-spin-button, input[type="number"]::-webkit-i
 
 /* ================================================================== dashboard cards (0.3) */
 .run-status { list-style: none; margin: 0; padding: 0; display: grid; gap: .15rem; }
+/* Where a run sat against its backtest at the last comparison: a position, not a verdict, so no gain/loss colours */
+.range-dot { display: inline-block; width: .55rem; height: .55rem; border-radius: 50%; margin-right: .4rem; vertical-align: middle;
+  border: 2px solid var(--muted); }
+.range-dot.is-within { background: var(--muted); }
+.range-dot.is-below { border-bottom-color: transparent; }
+.range-dot.is-above { border-top-color: transparent; }
 .summary-line { margin: -.4rem 0 .2rem; color: var(--muted); font-size: var(--step--1); display: flex; flex-wrap: wrap; gap: .25rem .55rem; align-items: baseline; }
 .summary-line strong { color: var(--ink); font-weight: 650; }
 .summary-line .sep { opacity: .5; }
