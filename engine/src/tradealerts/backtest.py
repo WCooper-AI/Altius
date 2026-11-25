@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pandas as pd
 
-from . import fxrates, limits, measures, timeframes
+from . import corpactions, fxrates, limits, measures, timeframes
 from .contracts import BacktestMetrics
 from .data import find_jumps
 from .markethours import trades_24_7
@@ -88,7 +88,8 @@ def split_index(first: int, n: int, split_pct: float) -> int:
     return cut
 
 
-def _simulate(strategy: Strategy, df: pd.DataFrame, prepared, a: int, b: int, get_fine, spreads, fx=None):
+def _simulate(strategy: Strategy, df: pd.DataFrame, prepared, a: int, b: int, get_fine, spreads, fx=None,
+              dividends=None):
     """One fresh account trading candles a..b-1; open trades are closed at the last one."""
     sim = Simulator(strategy)
     trades, skipped = [], []
@@ -104,6 +105,7 @@ def _simulate(strategy: Strategy, df: pd.DataFrame, prepared, a: int, b: int, ge
             fine=lambda t=t: get_fine(t),
             values=prepared.values_at(i),
             fx=None if fx is None else fx[i],
+            dividend=None if dividends is None else dividends[i],
         )
         for ev in events:
             if ev.kind == "closed":
@@ -149,7 +151,8 @@ def run_backtest(strategy: Strategy, df: pd.DataFrame, fine: pd.DataFrame | None
         r = strategy.risk
         raise ValueError(f"This market is priced in {r.market_currency} and your account is in {r.currency}, "
                          "but no exchange rates came with the prices. Type a fixed exchange rate in the risk settings.")
-    trades_df, skipped, eq, in_market = _simulate(strategy, df, prepared, first, cut, get_fine, spreads, fx)
+    dividends = corpactions.dividends_for(df)
+    trades_df, skipped, eq, in_market = _simulate(strategy, df, prepared, first, cut, get_fine, spreads, fx, dividends)
     period = df.iloc[first:cut]
     metrics = compute_metrics(strategy, trades_df, eq, period, in_market)
     metrics["warmup_candles"] = first
@@ -159,7 +162,8 @@ def run_backtest(strategy: Strategy, df: pd.DataFrame, fine: pd.DataFrame | None
     metrics["used_finer_candles"] = fine is not None and not fine.empty
     split = {}
     if split_pct is not None:
-        oos_trades, oos_skipped, oos_eq, oos_in = _simulate(strategy, df, prepared, cut, len(df), get_fine, spreads, fx)
+        oos_trades, oos_skipped, oos_eq, oos_in = _simulate(strategy, df, prepared, cut, len(df), get_fine, spreads, fx,
+                                                            dividends)
         skipped += oos_skipped
         oos_metrics = compute_metrics(strategy, oos_trades, oos_eq, df.iloc[cut:], oos_in)
         oos_metrics["blocked_by_limits"] = _limit_skips(oos_skipped)
@@ -215,6 +219,7 @@ def compute_metrics(strategy: Strategy, trades: pd.DataFrame, equity: pd.Series,
         "total_borrow": float(trades["borrow"].sum()) if len(trades) and "borrow" in trades else 0.0,
         "total_financing": float(trades["financing"].sum()) if len(trades) and "financing" in trades else 0.0,
         "total_slippage": float(trades["slippage_cost"].sum()) if len(trades) and "slippage_cost" in trades else 0.0,
+        "total_dividends": float(trades["dividend"].sum()) if len(trades) and "dividend" in trades else 0.0,
         "sample_warning": sample_warning(len(trades)),
         "max_margin_used_pct": peak_margin_pct(trades),
         "closed_out": int((trades["exit_reason"] == "close_out").sum()) if len(trades) else 0,

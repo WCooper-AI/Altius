@@ -10,7 +10,7 @@ from typing import Callable
 import pandas as pd
 
 from . import data as data_mod
-from . import fxrates, timeframes, versions, watch
+from . import corpactions, fxrates, timeframes, versions, watch
 from .config import AppConfig
 from .notify import Message, Notifier, record_deliveries, retry_pending, send_each
 from .backtest import fine_lookup, spreads_for
@@ -148,6 +148,7 @@ def process_strategy(
     now: pd.Timestamp | None = None,
     loader: Callable[[AppConfig, Strategy], pd.DataFrame] = load_market_data,
     fx_load: Callable[[str, int], pd.DataFrame] | None = None,
+    actions_load: Callable[[str], dict | None] | None = None,
 ) -> list[Event]:
     """Advance a strategy's forward test over any candles that closed since the last check.
 
@@ -166,6 +167,10 @@ def process_strategy(
         log.warning("%s: data check failed: %s", strategy.id, exc)
     df = data_mod.closed_bars(raw, strategy.market.timeframe, now)
     df = fxrates.attach(df, strategy, fx_load or fxrates.loader(cfg))
+    actions_load = actions_load or corpactions.loader(cfg)
+    df, fine, note = corpactions.attach(df, fine, strategy, actions_load)
+    if note:
+        log.warning("%s: %s", strategy.id, note)
     if df.empty:
         log.warning("%s: no closed candles yet", strategy.id)
         return []
@@ -194,11 +199,19 @@ def process_strategy(
             store.save(strategy.id, str(cursor), state, strategy.source_hash)
         return []
 
+    ticker = corpactions.ticker_for(strategy)
+    if ticker:
+        for day in corpactions.apply_splits(state, actions_load(ticker)):
+            p = state["position"]
+            store.add_event(strategy.id, str(df.index[new_pos[0]]), "split",
+                            f"{strategy.market.label} split on {day}\nThe open paper trade is now {p['size']:g} "
+                            f"at {p['entry_price']:g} (stop {p['stop']:g}); its value is unchanged.", False, run["id"])
     prepared = strategy.prepare(df)
     sim = Simulator(strategy, state)
     get_fine = fine_lookup(fine, tf)
     spreads = spreads_for(strategy, df)
     fx = fxrates.fx_for(strategy, df)
+    dividends = corpactions.dividends_for(df)
     last = len(df) - 1
     o, h, l, c = (df[k].to_numpy(dtype=float) for k in ("open", "high", "low", "close"))
     all_events: list[Event] = []
@@ -208,7 +221,8 @@ def process_strategy(
         for ev in sim.step(t, o[i], h[i], l[i], c[i], bool(prepared.entry[i]),
                            bool(prepared.exit[i]), prepared.refs_at(i),
                            spread=None if spreads is None else spreads[i], fine=lambda t=t: get_fine(t),
-                           values=prepared.values_at(i), fx=None if fx is None else fx[i]):
+                           values=prepared.values_at(i), fx=None if fx is None else fx[i],
+                           dividend=None if dividends is None else dividends[i]):
             all_events.append(ev)
             if ev.kind == "closed":
                 store.add_trade(strategy.id, ev.data, run["id"], commit=False)

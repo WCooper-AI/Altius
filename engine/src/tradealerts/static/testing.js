@@ -987,6 +987,8 @@ export function renderBacktest(res) {
     ...(m.total_borrow ? [["Borrow fee paid (shorts)", money(m.total_borrow, sym)]] : []),
     ...(m.total_commission ? [["Commission paid", money(m.total_commission, sym)]] : []),
     ...(m.total_slippage ? [["Slippage paid", money(m.total_slippage, sym)]] : []),
+    ...(m.total_dividends ? [[m.total_dividends > 0 ? "Dividends received (long trades)" : "Dividends paid (short trades)",
+      money(Math.abs(m.total_dividends), sym)]] : []),
     ["Stop or target first?", m.used_finer_candles ? "Checked with finer candles" : "Stop assumed first"],
   );
   if (res.oos_metrics) box.appendChild(renderSplit(res, sym));

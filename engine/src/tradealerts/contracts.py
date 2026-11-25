@@ -160,6 +160,7 @@ class TradeRecord(TypedDict):
     fx_entry: float
     fx: float
     margin: float
+    dividend: float  # paid to a long, charged to a short (negative); already in pnl
 
 
 # --------------------------------------------------------------------------- backtest results
@@ -195,6 +196,7 @@ class BacktestMetrics(TypedDict):
     total_borrow: float
     total_financing: float
     total_slippage: float
+    total_dividends: float
     sample_warning: str | None
     max_margin_used_pct: float | None
     closed_out: int
