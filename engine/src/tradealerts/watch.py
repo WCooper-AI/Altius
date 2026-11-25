@@ -21,7 +21,9 @@ from .state import StateStore
 BAD_POLLS = 3
 
 
-def _notify(store: StateStore, sid: str, run_id, t: str, kind: str, msg: Message, notifiers, send: bool) -> None:
+def _notify(store: StateStore, sid: str, run_id, t: str, kind: str, msg: Message, notifiers, send: bool,
+            strategy=None) -> None:
+    send = send and (not hasattr(strategy, "sends") or strategy.sends(kind))
     outcomes = send_each(notifiers, msg) if send else []
     ok = all(error is None for _, error in outcomes)
     store.add_event(sid, t, kind, f"{msg.title}\n{msg.body}", send and ok, run_id)
@@ -64,7 +66,7 @@ def check_data(store: StateStore, strategy, raw: pd.DataFrame, run_id, now: pd.T
     msg = Message(f"Price data problem: {strategy.name}",
                   f"{strategy.market.label}: {warnings[0]['text']}\nChecked {count} times in a row.",
                   "high", ("warning",))
-    _notify(store, strategy.id, run_id, str(now), "data_problem", msg, notifiers, send)
+    _notify(store, strategy.id, run_id, str(now), "data_problem", msg, notifiers, send, strategy)
     return True
 
 
@@ -83,7 +85,7 @@ def check_drawdown(store: StateStore, strategy, run: dict, equity: float, now: p
         msg = Message(f"Drawdown alert: {strategy.name}",
                       f"Account is down {dd:.1f}% from its peak ({st['peak']:,.2f} to {equity:,.2f}). "
                       f"Your limit is {pct:g}%.", "high", ("chart_with_downwards_trend",))
-        _notify(store, strategy.id, run["id"], str(now), "drawdown", msg, notifiers, send)
+        _notify(store, strategy.id, run["id"], str(now), "drawdown", msg, notifiers, send, strategy)
     elif dd < pct / 2:
         st["fired"] = False  # recovered well clear of the limit: re-arm
     _set(store, key, st)
@@ -116,7 +118,7 @@ def check_near(store: StateStore, strategy, run_id, position: dict | None, price
             msg = Message(f"Near {word}: {strategy.name}",
                           f"{strategy.market.label} at {price:g}, close to the {word} at {float(lv):g} "
                           f"(entry {entry:g}).", "high" if level == "stop" else "default", ("eyes",))
-            _notify(store, strategy.id, run_id, str(now), "near_level", msg, notifiers, send)
+            _notify(store, strategy.id, run_id, str(now), "near_level", msg, notifiers, send, strategy)
     _set(store, key, st)
     return hit
 

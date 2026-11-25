@@ -16,6 +16,18 @@ from . import indicators, rules, safeyaml, timeframes
 
 CURRENCY_SYMBOLS = {"GBP": "£", "USD": "$", "EUR": "€"}
 
+# Kinds of forward-test message a strategy can send, with the words the editor shows.
+# ``alerts.events`` left out (or empty) means every kind, as before this setting existed.
+ALERT_EVENTS = {
+    "signal": "Rules met",
+    "opened": "Paper trade opened",
+    "closed": "Paper trade closed",
+    "skipped": "Signal skipped",
+    "drawdown": "Drawdown limit reached",
+    "near_level": "Price near stop or target",
+    "data_problem": "Price data problem",
+}
+
 
 class StrategyError(ValueError):
     pass
@@ -127,6 +139,7 @@ class Strategy:
     enabled: bool = True
     alerts_enabled: bool = True
     alert_priority: str = "default"
+    alert_events: tuple[str, ...] = ()  # empty: every kind in ALERT_EVENTS
     source_hash: str = ""
     path: Path | None = None
 
@@ -142,6 +155,10 @@ class Strategy:
     @property
     def sign(self) -> int:
         return 1 if self.direction == "long" else -1
+
+    def sends(self, kind: str) -> bool:
+        """This kind of message is one the person chose to receive (all kinds when none were picked)."""
+        return not self.alert_events or kind in self.alert_events
 
     # ------------------------------------------------------------------ levels
 
@@ -463,7 +480,14 @@ def strategy_from_dict(data: dict, sid: str = "", path: Path | None = None, raw_
         raise StrategyError("costs.slippage_atr_pct is a percentage of the average candle range; above 100 is almost certainly a typo")
 
     alerts = data.get("alerts") or {}
-    _check_keys(alerts, {"enabled", "priority"}, "alerts")
+    _check_keys(alerts, {"enabled", "priority", "events"}, "alerts")
+    events = alerts.get("events") or []
+    if not isinstance(events, list) or not all(isinstance(e, str) for e in events):
+        raise StrategyError("alerts.events must be a list of alert kinds")
+    unknown = sorted(set(events) - set(ALERT_EVENTS))
+    if unknown:
+        raise StrategyError(f"alerts.events: unknown kind(s) {', '.join(unknown)}. "
+                            f"Allowed: {', '.join(ALERT_EVENTS)}")
 
     try:
         return Strategy(
@@ -490,6 +514,7 @@ def strategy_from_dict(data: dict, sid: str = "", path: Path | None = None, raw_
             enabled=bool(data.get("enabled", True)),
             alerts_enabled=bool(alerts.get("enabled", True)),
             alert_priority=str(alerts.get("priority", "default")),
+            alert_events=tuple(dict.fromkeys(events)),
             source_hash=hashlib.sha256(raw_text.encode()).hexdigest()[:12] if raw_text else "",
             path=path,
         )

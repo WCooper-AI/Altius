@@ -214,7 +214,7 @@ def process_strategy(
                 store.add_trade(strategy.id, ev.data, run["id"], commit=False)
             msg = format_event(strategy, ev, fresh=(i == last))
             notified = False
-            if msg and send:
+            if msg and send and strategy.sends(ev.kind):
                 outcomes = send_each(notifiers, msg)
                 notified = all(error is None for _, error in outcomes)
                 pending_deliveries.append((outcomes, ev.kind, msg))
