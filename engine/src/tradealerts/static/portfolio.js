@@ -133,7 +133,7 @@ function renderPortfolio(res, strategies) {
         h("td", { class: "num" }, p.time_in_market_pct === undefined ? "–" : num(p.time_in_market_pct, 0) + "%"),
         h("td", { class: "num" }, num(p.max_drawdown_pct, 1) + "%")))))),
   ]);
-  if (res.exposure) box.appendChild(exposureSection(res.exposure, m, sym));
+  if (res.exposure) box.appendChild(exposureSection(res.exposure, m, sym, res.per_strategy));
   if (res.risk) box.appendChild(riskSection(res.risk, res.per_strategy, sym));
   if (res.correlation) {
     const c = res.correlation;
@@ -214,7 +214,7 @@ function pnlOverlayChart(curves, per, sym) {
 }
 
 /* Where the risk sat: by market, how often trades overlapped, and whether the mix spread the risk. */
-function exposureSection(ex, m, sym) {
+function exposureSection(ex, m, sym, per = []) {
   const sec = h("div", { class: "corr exposure" }, h("h3", {}, "Where the risk sat"));
   const bits = [];
   if (m.avg_correlation !== null && m.avg_correlation !== undefined) {
@@ -244,6 +244,17 @@ function exposureSection(ex, m, sym) {
     if (ex.by_market.length === 1 && m.trades > 0) {
       sec.appendChild(h("p", { class: "small muted" }, "Everything trades the same market, so one bad day there hits every strategy at once."));
     }
+  }
+  const without = per.filter((p) => p.max_drawdown_without_pct !== null && p.max_drawdown_without_pct !== undefined);
+  if (without.length) {
+    sec.appendChild(h("p", { class: "small muted" }, `The portfolio's worst drop was ${num(m.max_drawdown_pct, 1)}%. ` +
+      "Each row shows the worst drop with that one strategy taken out and the others left at their own sizes, " +
+      "and the difference in percentage points (a minus means the drop was deeper with it in)."));
+    sec.appendChild(h("div", { class: "table-wrap" }, h("table", { class: "trades" },
+      h("thead", {}, h("tr", {}, h("th", {}, "Strategy"), h("th", { class: "num" }, "Worst drop without it"), h("th", { class: "num" }, "Difference"))),
+      h("tbody", {}, without.map((p) => h("tr", {}, h("td", {}, p.name),
+        h("td", { class: "num" }, num(p.max_drawdown_without_pct, 1) + "%"),
+        h("td", { class: "num" }, signed(p.drawdown_change_pct, " pts", 1))))))));
   }
   return sec;
 }
