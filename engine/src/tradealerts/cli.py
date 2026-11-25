@@ -11,7 +11,7 @@ from tempfile import TemporaryDirectory
 
 import pandas as pd
 
-from . import __version__, dataquality, fxrates
+from . import __version__, corpactions, dataquality, fxrates
 from . import data as data_mod
 from .backtest import run_backtest
 from .config import AppConfig, ConfigError
@@ -148,7 +148,8 @@ def _period_data(args, cfg, s):
     if args.end:
         df = df[df.index < pd.Timestamp(args.end, tz="UTC")]
     df = data_mod.closed_bars(df, s.market.timeframe)
-    return fxrates.attach(df, s, fxrates.loader(cfg)), fine, start, notes
+    df, fine, actions_note = corpactions.attach(fxrates.attach(df, s, fxrates.loader(cfg)), fine, s, corpactions.loader(cfg))
+    return df, fine, start, notes + ([actions_note] if actions_note else [])
 
 
 def cmd_check_data(args) -> int:

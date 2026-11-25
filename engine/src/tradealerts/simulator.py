@@ -188,6 +188,12 @@ class Simulator:
             self.state["equity"] -= funding + borrow
         p["funded_until"] = str(until)
 
+    def _pay_dividend(self, per_share: float) -> None:
+        p = self.state["position"]
+        cash = self.s.sign * per_share * p["size"] * self.s.risk.point_value * self._rate()
+        p["dividend"] = p.get("dividend", 0.0) + cash
+        self.state["equity"] += cash
+
     def _margin(self, price: float, size: float) -> float:
         """Margin a broker holds for a position of ``size`` opened at ``price``, in account money."""
         m = self.s.risk.margin_pct
@@ -232,7 +238,8 @@ class Simulator:
         funding, borrow = p.get("funding", 0.0), p.get("borrow", 0.0)
         financing = funding + borrow
         commission = p.get("commission", 0.0) + self._commission(exit_price, p["size"])
-        pnl = gross - financing - commission
+        dividend = p.get("dividend", 0.0)
+        pnl = gross - financing - commission + dividend
         risk_amount = abs(p["entry_price"] - p["stop"]) * p["size"] * s.risk.point_value * fx_in
         exit_r = (exit_price - p["entry_price"]) * s.sign / abs(p["entry_price"] - p["stop"]) if p["stop"] != p["entry_price"] else 0.0
         spread_cost = (p.get("entry_half_spread", 0.0) * fx_in + exit_half_spread * fx) * p["size"] * s.risk.point_value
@@ -272,6 +279,7 @@ class Simulator:
             "fx_entry": fx_in,
             "fx": fx,
             "margin": p.get("margin", 0.0),
+            "dividend": dividend,  # paid to a long, charged to a short; already in pnl
         }
         return Event("closed", time, trade)
 
@@ -371,9 +379,11 @@ class Simulator:
         fine: Callable[[], Any] | None = None,
         values: dict[str, float | None] | None = None,
         fx: float | None = None,
+        dividend: float | None = None,
     ) -> list[Event]:
         """``values``: what the entry rule read on this candle (indicator values), kept with the trade.
-        ``fx``: account money per 1 unit of the market's money known at this candle's open."""
+        ``fx``: account money per 1 unit of the market's money known at this candle's open.
+        ``dividend``: per share, when this candle opens an ex-dividend day (see corpactions)."""
         s, st, sign = self.s, self.state, self.s.sign
         if not (math.isfinite(o) and math.isfinite(h) and math.isfinite(l) and math.isfinite(c)):
             raise ValueError(f"Candle at {time} has a missing or invalid price")
@@ -391,6 +401,9 @@ class Simulator:
         # 0. funding for nights since the last candle, up to this open
         if st["position"]:
             self._accrue_funding(time, o)
+            # a position held into the ex-dividend day is paid the dividend (long) or pays it (short)
+            if dividend and math.isfinite(dividend):
+                self._pay_dividend(dividend)
 
         # 1. exit rule from the previous candle -> out at this open
         if st["position"] and st["pending_exit"]:

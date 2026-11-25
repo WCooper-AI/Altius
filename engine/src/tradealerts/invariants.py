@@ -34,7 +34,7 @@ TOL = 1e-6  # relative tolerance for money and prices
 CLOSE_EXITS = ("max_bars", "end_of_data")
 TOTALS = (("total_funding", "funding"), ("total_borrow", "borrow"), ("total_financing", "financing"),
           ("total_commission", "commission"), ("total_spread_cost", "spread_cost"),
-          ("total_slippage", "slippage_cost"))
+          ("total_slippage", "slippage_cost"), ("total_dividends", "dividend"))
 
 
 def _num(v) -> float:
@@ -124,9 +124,10 @@ def check_part(strategy, trades: pd.DataFrame, equity: pd.Series, metrics: dict)
         fx = _num(t.get("fx")) or 1.0  # account money per unit of market money at the exit
         move = (t["exit_price"] - t["entry_price"]) * sign * size * pv * fx
         pnl = _num(t.get("pnl"))
-        if not _same(pnl, move - financing - commission, move):
+        dividend = _num(t.get("dividend"))
+        if not _same(pnl, move - financing - commission + dividend, move):
             problems.append(f"{tag}: P&L {pnl} isn't the price move {move} less financing {financing} "
-                            f"and commission {commission}")
+                            f"and commission {commission}, plus dividends {dividend}")
         # 4. the realised balance
         realised += pnl
         if not _same(_num(t.get("equity_after")), realised, start):
@@ -154,10 +155,12 @@ def check_part(strategy, trades: pd.DataFrame, equity: pd.Series, metrics: dict)
 
 def check_state(sim, start: float, closed_pnl: float) -> list[str]:
     """Rules 3 and 4 between candles: the cash balance is the start plus closed P&L, less
-    what the open trade has paid so far (entry commission, funding, borrow)."""
+    what the open trade has paid so far (entry commission, funding, borrow) and plus any
+    dividend it has had (a short's is negative)."""
     problems = []
     p = sim.position
-    paid = 0.0 if not p else _num(p.get("commission")) + _num(p.get("funding")) + _num(p.get("borrow"))
+    paid = 0.0 if not p else (_num(p.get("commission")) + _num(p.get("funding")) + _num(p.get("borrow"))
+                              - _num(p.get("dividend")))
     want = start + closed_pnl - paid
     if not _same(sim.state["equity"], want, start):
         problems.append(f"cash balance {sim.state['equity']} isn't start plus closed P&L less costs paid ({want})")

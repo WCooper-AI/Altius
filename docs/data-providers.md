@@ -77,9 +77,18 @@ the command line:
 | timezone | Timestamps without a time zone |
 | spread | Candles without a spread when the file has a spread column |
 
-The split and dividend checks only look at the price: Altius never has a real corporate-actions
-calendar to confirm them, so they are reported as possibilities ("possible split"), never acted
-on, and no price is ever changed because of one.
+The split and dividend checks only look at the price, so they are reported as possibilities
+("possible split"), never acted on.
+
+The built-in stock markets (the Stocks group) are the exception: for those, Altius downloads the
+real list of splits and dividends from Yahoo Finance (kept for a day). A split that shows up in
+the prices as a jump is smoothed out by dividing the earlier candles by the split ratio (Yahoo's
+own prices already are), and a dividend is paid to a long trade held into its ex-dividend day
+and charged to a short one, as CFD brokers do. Each trade's `dividend` field and the results'
+"Dividends" line show the amounts. A forward test holding a trade through a split has the trade
+converted to the new number of shares (same value), with a "Share split" entry in Activity. If
+the list can't be downloaded, the results say so and leave dividends out. Custom symbols aren't
+covered.
 
 Every result also carries a fingerprint of the candles it ran on, so two runs can be checked
 against each other.

@@ -765,15 +765,17 @@ SAMPLE_NOTE = ("These are made-up prices generated on this computer so you can t
 PROVIDER_FACTS: dict[str, dict] = {
     "dukascopy": {
         "price": "Mid price, built from the feed's own separate bid and ask candles",
-        "adjusted": "Not adjusted for stock splits or dividends (these are CFD-style instruments, "
-                    "so corporate actions don't apply to the price)",
+        "adjusted": "Not adjusted for stock splits or dividends (CFD-style instruments). For the "
+                    "built-in stock markets, splits are smoothed out and dividends are paid to or "
+                    "charged on open trades",
         "spread_available": True,
         "history": "Several years for most markets; the first download is slow, later ones only fetch new candles",
     },
     "yahoo": {
         "price": "Last traded price; Yahoo's feed has no bid or ask",
-        "adjusted": "Unadjusted (the raw close, not the dividend- and split-adjusted close); a real "
-                    "split or dividend shows up as a jump in the price",
+        "adjusted": "Adjusted for splits but not dividends (the close, not the adjusted close), so a "
+                    "dividend shows as a drop on its ex-dividend day. For the built-in stock markets, "
+                    "dividends are paid to or charged on open trades",
         "spread_available": False,
         "history": "About 2 years of hourly candles, about 60 days below 1 hour, longer for daily candles",
     },

@@ -57,6 +57,9 @@ def summary_rows(res: BacktestResult) -> list[tuple[str, str]]:
         rows += [(label, _money(m[key], sym)) for key, label in (
             ("total_borrow", "Borrow fee paid (shorts)"), ("total_commission", "Commission paid"),
             ("total_slippage", "Slippage paid")) if m.get(key)]
+        if m.get("total_dividends"):
+            d = m["total_dividends"]
+            rows.append(("Dividends received (long trades)" if d > 0 else "Dividends paid (short trades)", _money(abs(d), sym)))
         if m.get("max_margin_used_pct") is not None:
             rows.append(("Most margin held", f"{m['max_margin_used_pct']:.1f}% of the balance"))
         if m.get("closed_out"):

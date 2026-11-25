@@ -5,7 +5,7 @@ from __future__ import annotations
 import pandas as pd
 
 from .. import data as data_mod
-from .. import fxrates
+from .. import corpactions, fxrates
 from ..backtest import lookback_for_start
 from ..workspace import Workspace
 from .common import err
@@ -67,7 +67,10 @@ def load_period(ctx, ws: Workspace, s, body: dict, end_at: pd.Timestamp | None =
         df = fxrates.attach(df, s, fxrates.loader(c, ctx.cache))
     except data_mod.DataError as exc:
         err(422, str(exc))
+    df, fine, actions_note = corpactions.attach(df, fine, s, corpactions.loader(c, ctx.cache))
     notes = data_mod.data_notes(m.symbol, m.provider, c.data)
+    if actions_note:
+        notes.append(actions_note)
     if test_start is not None and df.index[0] > test_start + pd.Timedelta(days=7):
         asked = f"the last {years:g} year{'s' if years != 1 else ''}" if years else f"from {test_start:%d %b %Y}"
         notes.insert(0, f"You asked for {asked}, but this price data only goes back to "

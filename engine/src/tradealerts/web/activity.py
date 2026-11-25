@@ -13,7 +13,7 @@ from datetime import datetime, timezone
 
 # filter -> event kinds in the events table
 CATEGORIES = {
-    "trades": ["opened", "closed", "near_level"],
+    "trades": ["opened", "closed", "near_level", "split"],
     "signals": ["signal"],
     "skipped": ["skipped"],
     "changes": ["strategy_saved", "settings_changed"],
@@ -23,7 +23,7 @@ EXTRA = {"price", "news"}  # categories that come from other tables
 KIND_TITLE = {"signal": "Rules met", "opened": "Trade opened", "closed": "Trade closed", "skipped": "Signal skipped",
               "strategy_saved": "Strategy saved", "alert_failed": "Alert not sent",
               "data_problem": "Price data problem", "drawdown": "Drawdown limit hit", "near_level": "Near stop or target",
-              "db_problem": "Database problem"}
+              "db_problem": "Database problem", "split": "Share split"}
 CATEGORY_OF = {kind: cat for cat, kinds in CATEGORIES.items() for kind in kinds}
 SEEN_KEY = "activity_seen"
 
