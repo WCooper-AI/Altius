@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import math
 
 import pandas as pd
@@ -66,10 +67,19 @@ def run_summary(store: StateStore, run: dict, with_series: bool = True, max_poin
         "last_candle": eq[-1][0] if eq else None,
         "position": ({**pos, "unrealised": current - realised} if pos else None),
         "pending": bool(st.get("pending_entry")),
+        "comparison": _comparison(store, run["id"]),
     }
     if with_series:
         out["series"] = run_series(run, eq, current, max_points)
     return out
+
+
+def _comparison(store: StateStore, run_id: int) -> dict | None:
+    """The last "Compare with backtest" result saved for this run (see routes/runs.py)."""
+    try:
+        return json.loads(store.get_value(f"compare:{run_id}") or "null")
+    except ValueError:
+        return None
 
 
 STATES = ("watching", "waiting", "attention", "stopped")

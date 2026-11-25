@@ -255,7 +255,7 @@ def portfolio(parts: list[tuple], balance: float, currency: str, notes: list[str
 
 
 def backtest_range(data: dict, start_balance: float, df, fine, test_start, series: list, notes: list[str],
-                   live_trades: list[dict] | None = None) -> dict:
+                   live_trades: list[dict] | None = None, since_signal_days: float | None = None) -> dict:
     """The range a strategy's backtest moved over stretches as long as its forward test so far,
     and (given the forward test's closed trades) where they sit against the backtest's trade windows."""
     s = strategy(data)
@@ -275,6 +275,10 @@ def backtest_range(data: dict, start_balance: float, df, fine, test_start, serie
         "complete": len(pts) == len(series),
         "backtest": {"start": m["start"], "end": m["end"], "return_pct": m["total_return_pct"], "trades": m["trades"]},
         "windows": analysis.trade_window_ranges(res.trades, live_trades or [], start_balance),
+        # every backtest signal either opened a trade or was skipped (at the next candle's open)
+        "since_signal": analysis.signal_gaps(
+            (list(res.trades["entry_time"]) if len(res.trades) else []) + [e.time for e in res.skipped],
+            since_signal_days),
         "notes": notes,
     })
 
