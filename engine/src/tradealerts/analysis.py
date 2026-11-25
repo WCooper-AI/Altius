@@ -256,6 +256,7 @@ def portfolio(parts: list[tuple[str, str, BacktestResult]], balance: float,
         c = daily.loc[:, daily.std() > 0].corr()
         corr = {"ids": list(c.columns), "values": [[None if pd.isna(x) else float(x) for x in row] for row in c.to_numpy()]}
     exposure = _exposure(per, aligned, open_events, grid, daily, corr)
+    _drawdown_without(per, aligned, balance, float(dd.min()))
     risk = portfolio_risk(per, aligned, equity, daily, balance)
     return {
         "per_strategy": per,
@@ -281,6 +282,21 @@ def portfolio(parts: list[tuple[str, str, BacktestResult]], balance: float,
         },
         "correlation": corr,
     }
+
+
+def _drawdown_without(per: list[dict], aligned: pd.DataFrame, balance: float, worst: float) -> None:
+    """Marginal drawdown: the portfolio's worst drop with each strategy taken out in turn.
+
+    The others keep their own sizes. ``drawdown_change_pct`` is the difference in percentage
+    points (negative: the worst drop was deeper with the strategy in). Blank with one strategy."""
+    for p in per:
+        if aligned.shape[1] < 2:
+            p["max_drawdown_without_pct"] = p["drawdown_change_pct"] = None
+            continue
+        eq = balance + aligned.drop(columns=p["id"]).sum(axis=1)
+        without = float(((eq / eq.cummax().clip(lower=balance) - 1) * 100).min())
+        p["max_drawdown_without_pct"] = without
+        p["drawdown_change_pct"] = worst - without
 
 
 def _exposure(per: list[dict], aligned: pd.DataFrame, open_events: list[tuple], grid: pd.DatetimeIndex,
@@ -445,7 +461,7 @@ def shared_account(parts: list[tuple[str, str, BacktestResult]], balance: float,
                    weights: dict[str, float] | None = None, max_open_trades: int | None = None,
                    max_open_risk_pct: float | None = None, max_daily_loss_pct: float | None = None,
                    max_weekly_loss_pct: float | None = None, max_drawdown_pct: float | None = None,
-                   max_margin_pct: float | None = None) -> dict:
+                   max_margin_pct: float | None = None, marginal: bool = True) -> dict:
     """Replay every strategy's trades through one account, in the order they were entered.
 
     Unlike :func:`portfolio`, the balance compounds: each trade is sized from the account as it
@@ -588,6 +604,22 @@ def shared_account(parts: list[tuple[str, str, BacktestResult]], balance: float,
         corr = {"ids": list(c.columns), "values": [[None if pd.isna(x) else float(x) for x in row] for row in c.to_numpy()]}
     exposure = _exposure(per_list, aligned, open_events, grid, daily, corr)
     risk = portfolio_risk(per_list, aligned, equity_s, daily, balance)
+    if marginal:
+        # Marginal drawdown: replay again without each strategy (the others keep their own
+        # sizes), since compounding and the caps mean the rest would have traded differently.
+        n = len(parts)
+        caps = dict(max_open_trades=max_open_trades, max_open_risk_pct=max_open_risk_pct,
+                    max_daily_loss_pct=max_daily_loss_pct, max_weekly_loss_pct=max_weekly_loss_pct,
+                    max_drawdown_pct=max_drawdown_pct, max_margin_pct=max_margin_pct)
+        for p in per_list:
+            p["max_drawdown_without_pct"] = p["drawdown_change_pct"] = None
+            if n < 2:
+                continue
+            rest = [x for x in parts if x[0] != p["id"]]
+            w = {sid: (weights[sid] if weights else 1.0 / n) * n / (n - 1) for sid, _, _ in rest}
+            without = shared_account(rest, balance, w, **caps, marginal=False)["metrics"]["max_drawdown_pct"]
+            p["max_drawdown_without_pct"] = without
+            p["drawdown_change_pct"] = float(dd.min()) - without
     return {
         "per_strategy": per_list,
         "risk": risk,
